@@ -1,0 +1,6 @@
+[console_scripts]
+rul-evaluate = rul.cli:evaluate_main
+rul-predict = rul.cli:predict_main
+rul-serve = rul.cli:serve_main
+rul-synthetic = rul.synthetic:main
+rul-train = rul.cli:train_main

@@ -1,0 +1,398 @@
+import {
+  Callout, CollapsibleSection, Divider,
+  Grid, H1, H2, Stack, Stat, Table, Text
+} from "cursor/canvas";
+
+const files = [
+  {
+    title: "src/rul/__init__.py · lines 1–3",
+    text: ["1 documents the package as RUL prediction utilities.", "3 exposes package version 0.1.0 for metadata and diagnostics."]
+  },
+  {
+    title: ".gitignore · lines 1–4",
+    text: ["1 ignores the local virtual environment.", "2 ignores generated Python cache folders.", "3 ignores compiled Python bytecode.", "4 ignores data/ so downloaded NASA files and generated training data are not accidentally committed."]
+  },
+  {
+    title: "src/rul/config.py · lines 1–24",
+    text: [
+      "1 imports Python's dataclass helper.",
+      "4–5 defines immutable ModelConfig; frozen=True prevents accidental parameter changes.",
+      "6 fixes the input history at 30 cycles.",
+      "7 fixes the feature width at 15 sensors.",
+      "8 sets the Transformer embedding width to 128.",
+      "9 sets four self-attention heads; 128 divides evenly into four 32-wide heads.",
+      "10 sets three encoder layers.",
+      "11 uses dropout 0.1, randomly omitting a small share of activations during training as regularization.",
+      "12 caps training RUL labels at 125 cycles.",
+      "13 fixes the random seed for repeatable splits and initialization.",
+      "14 processes 256 windows per optimization batch.",
+      "15 sets the default training duration to 30 epochs.",
+      "16 sets AdamW's learning rate to 0.001.",
+      "18–24 check invalid settings at construction: positive window/features, head divisibility, positive epochs and batch size."
+    ]
+  },
+  {
+    title: "src/rul/data.py · lines 1–126",
+    text: [
+      "1–7 identify the module, enable modern type annotations, and import paths, typing, and NumPy.",
+      "10–14 starts read_cmapss, converts the argument into a Path, and raises a clear error if the file is absent.",
+      "15 creates a dictionary from engine ID to its numeric rows.",
+      "16–20 opens the whitespace-separated file, numbers lines, splits each row, and skips blanks.",
+      "21–24 converts fields to floats and turns bad numeric text into a file-and-line-specific ValueError.",
+      "25–28 requires exactly 26 finite values per row.",
+      "29–32 reads the engine ID, groups rows, and rejects empty data.",
+      "33–42 converts each engine to float32, sorts by cycle, rejects duplicate or non-increasing cycles, then returns engines.",
+      "45–50 defines Standardizer and begins with unset mean/scale values.",
+      "51–62 fits the scaler only on arrays passed in by training: checks non-empty 2D data, combines rows, rejects NaN/infinity, computes per-feature mean/std, replaces near-zero std with 1, and returns itself.",
+      "64–70 requires a fitted scaler, checks feature width, then applies (value − mean) ÷ scale and returns float32.",
+      "72–84 serializes mean/scale to JSON-compatible lists and reconstructs them after checking dimensions and positive scales.",
+      "87–91 selects C-MAPSS sensor channels 2, 3, 4, and 7–18. These are file columns 6, 7, 8, and 11–22, because the first five columns are engine ID, cycle, and three operating settings.",
+      "94–110 makes one 30-cycle window at each observed cycle, left-pads early windows with the first observed row, and labels every window with cycles remaining to that engine's last training cycle, clipped to 0–125.",
+      "113–126 shuffles engine IDs deterministically, reserves about 20% for validation (at least one engine, while leaving one for training), and returns disjoint engine dictionaries. Splitting before windowing prevents engine leakage."
+    ]
+  },
+  {
+    title: "src/rul/model.py · lines 1–29",
+    text: [
+      "1–8 document the model and import PyTorch. If PyTorch is missing, the error tells the user to install the training extra.",
+      "11–16 defines RULTransformer and checks that the model dimension divides evenly across attention heads.",
+      "17 maps each 15-value cycle row to a 128-value embedding.",
+      "18 creates learned position vectors for the 30 time positions; the model can distinguish older from newer rows.",
+      "19–21 configures one encoder layer: 4 heads, 512 feed-forward width (4 × 128), batch-first tensors, pre-layer normalization, dropout, and GELU activation.",
+      "22 stacks three such layers and disables nested-tensor conversion for predictable export behavior.",
+      "23 applies a final LayerNorm.",
+      "24 maps the pooled representation to one scalar RUL estimate.",
+      "26–29 define forward(): project inputs, add positional vectors, encode cross-cycle relationships, average the 30 encoded positions, normalize, regress to one number, and remove the trailing size-1 output dimension."
+    ]
+  },
+  {
+    title: "src/rul/training.py · lines 1–89",
+    text: [
+      "1–11 import serialization, randomness, paths, NumPy, configuration, and data helpers.",
+      "14–22 load and validate C-MAPSS data first, then import optional PyTorch components with an actionable dependency error and load the model class.",
+      "24–30 seed Python, NumPy, and PyTorch; split by engine; fit the scaler on training engines only; build train and validation windows using that same scaler.",
+      "31–37 choose CUDA if available, otherwise Apple MPS if available, otherwise CPU; print the chosen device. On this Mac run, MPS was unavailable, so training used CPU.",
+      "38–45 build the 3-layer model, AdamW optimizer, MSE loss, and batched DataLoaders. Training batches shuffle; validation batches do not; num_workers=0 avoids multiprocessing overhead/compatibility issues on macOS.",
+      "46–49 create the output directory and initialize best validation loss/checkpoint tracking.",
+      "50–61 train for each epoch: enable training mode, move batches to the selected device, clear gradients with set_to_none=True, predict, compute MSE, backpropagate, clip gradients to norm 1, step AdamW, and accumulate sample-weighted training loss.",
+      "62–70 switch to evaluation mode, disable gradient tracking with inference_mode(), calculate mean validation MSE, and print both metrics immediately.",
+      "71–75 keep a CPU copy only when validation MSE is finite and improves; fail clearly if no good checkpoint is produced.",
+      "76–82 restore the best weights and save the PyTorch checkpoint plus JSON preprocessing metadata.",
+      "83–87 move the model to CPU, export a 1×30×15 sample to ONNX opset 17, name the input/output, and make batch size dynamic.",
+      "88–89 print artifact paths and score, return the ONNX path."
+    ]
+  },
+  {
+    title: "src/rul/inference.py · lines 1–52",
+    text: [
+      "1–9 identify ONNX CPU inference and import JSON, paths, NumPy, and Standardizer.",
+      "12–17 defines Predictor and reports the serve extra to install if onnxruntime is missing.",
+      "18–25 check that the model file exists, create an ONNX Runtime session explicitly using CPUExecutionProvider, and require one model input and one output.",
+      "26–30 remember tensor names and use 30×15 defaults if no preprocessing metadata exists.",
+      "31–38 load the neighboring preprocessing.json when present; it restores the actual window size, feature count, and fitted scaler.",
+      "39–45 convert the request to float32, enforce exactly 30 rows and 15 columns, and reject NaN/infinity.",
+      "46–48 apply saved training scaling, add a batch dimension, and call ONNX Runtime.",
+      "49–52 convert output to one Python float, reject non-finite output, and floor negative RUL at zero."
+    ]
+  },
+  {
+    title: "src/rul/api.py · lines 1–52",
+    text: [
+      "1–14 import FastAPI, Pydantic, paths/environment, math, and Predictor; missing serving packages produce an install hint.",
+      "17–18 defines the JSON request body: sensor_data is a list of rows of floats.",
+      "21–24 creates the FastAPI app, chooses the explicit model path or RUL_MODEL_PATH or models/best_model.onnx, and starts with no loaded predictor.",
+      "26–29 the startup hook loads the ONNX model before the service becomes ready.",
+      "31–33 GET /health reports starting until the model is loaded, then ok.",
+      "35–38 POST /predict returns 503 if startup did not load a model.",
+      "39–47 checks 30 rows, 15 values per row, and finite numbers; returns predicted_rul or HTTP 422 with the validation reason.",
+      "49 returns the app factory; 52 creates the default app used by Uvicorn."
+    ]
+  },
+  {
+    title: "src/rul/cli.py · lines 1–73",
+    text: [
+      "1–8 import future annotations, argparse, JSON, paths, and the config.",
+      "10–17 rul-train parses --data, --output-dir, and --epochs, then calls training.",
+      "20–29 rul-serve parses host/port, checks for Uvicorn, and starts rul.api:app.",
+      "32–43 rul-predict reads a JSON matrix, accepts either a sensor_data object or a bare matrix, predicts, and prints JSON.",
+      "46–53 rul-evaluate accepts the ONNX file, NASA test file, and RUL labels; it prints fleet-level metrics.",
+      "56–73 rul-check-window reads one window and a required --true-rul, predicts, then reports absolute cycle error and percentage error. Percentage error is omitted when true RUL is zero."
+    ]
+  },
+  {
+    title: "src/rul/synthetic.py · lines 1–55",
+    text: [
+      "1–8 mark synthetic-only purpose and import argparse, JSON, paths, and NumPy.",
+      "11–14 define configurable synthetic generation and reject impossible parameters.",
+      "15–18 seed NumPy, create the target directory, and prepare a sample window.",
+      "19–22 write one trajectory per engine; sample trajectory lengths are random and each engine has its own sensor offsets.",
+      "23–31 produce cycle number, slightly noisy operating settings, 21 sensor values, and gradual synthetic sensor drift for selected channels.",
+      "32–36 assemble each standard 26-value row and write it as whitespace-separated numbers without a header.",
+      "37–39 save the first engine's initial 30 selected sensor rows as sample-window.json and return the training path.",
+      "42–51 parse command-line options and print the output location.",
+      "54–55 run main() only when invoked as a script."
+    ]
+  },
+  {
+    title: "src/rul/evaluation.py · lines 1–27",
+    text: [
+      "1–9 describe evaluation and import paths, NumPy, data reading/feature selection, and Predictor.",
+      "12–16 load test engines and one RUL label per engine; reject a count mismatch.",
+      "17–24 create Predictor, sort engines by ID, select the final 30 available cycles (left-padding only if needed), and predict once per test engine.",
+      "25–27 subtract truth from predictions and return engine count, mean absolute error (MAE), and root mean squared error (RMSE), both in cycles."
+    ]
+  },
+  {
+    title: "tests/test_data.py · lines 1–53",
+    text: [
+      "1–6 import unittest, NumPy, tempfile/path helpers, and the data functions.",
+      "9–14 create a small valid 26-column fake engine for tests.",
+      "17–21 verify the feature selector returns exactly 15 columns and begins at the expected source column.",
+      "23–26 verify constant sensor columns do not divide by zero and scale to zero.",
+      "28–34 verify short-window padding, tensor shape, capped labels, and repeated first row.",
+      "36–42 verify train/validation engines do not overlap and a one-engine split fails.",
+      "44–53 verify the reader sorts out-of-order cycles and rejects a row with the wrong number of columns."
+    ]
+  },
+  {
+    title: "pyproject.toml · lines 1–29",
+    text: [
+      "1–3 use setuptools to build/install the package.",
+      "5–10 define package name/version/description, Python ≥3.10, and NumPy as the required base dependency.",
+      "12–15 keep heavyweight training, serving, and developer/test dependencies optional.",
+      "17–23 create shell commands for train, serve, predict, synthetic generation, full evaluation, and one-window error checking.",
+      "25–26 tell setuptools the package lives under src/.",
+      "28–29 configure pytest discovery, while this project’s portable checks also run with unittest."
+    ]
+  }
+];
+
+function FileNotes({ item }: { item: (typeof files)[number] }) {
+  return (
+    <CollapsibleSection title={item.title}>
+      <Stack gap={6}>
+        {item.text.map((line) => <Text key={line} size="small">{line}</Text>)}
+      </Stack>
+    </CollapsibleSection>
+  );
+}
+
+export default function RULProjectWalkthrough() {
+  return (
+    <Stack gap={18} style={{ maxWidth: 1000, margin: "0 auto", padding: 24 }}>
+      <H1>RUL Predictive Maintenance · Full Project Guide</H1>
+      <Text tone="secondary">A practical guide to the code, data, model, commands, test results, failure modes, and a responsible path from one turbofan benchmark to multiple equipment families.</Text>
+
+      <Grid columns={4} gap={12}>
+        <Stat value="30 × 15" label="cycles × selected sensors" />
+        <Stat value="3 layers" label="Transformer encoder" />
+        <Stat value="4 heads" label="128-dimensional embedding" />
+        <Stat value="14.14" label="test MAE · cycles" />
+      </Grid>
+
+      <Callout tone="warning" title="What this model can and cannot claim">
+        The trained model is a NASA C-MAPSS FD001 turbofan model. It does not currently predict phone, laptop, car, motorcycle, toaster, or generic electronic-device life. Those products have different sensors, failure definitions, maintenance records, and operating conditions; they require new labeled data and domain-specific validation.
+      </Callout>
+
+      <H2>1. What the project does</H2>
+      <Text>Input: the latest 30 cycles of 15 numeric sensor channels from one simulated engine. Output: one continuous estimate of remaining cycles. The learned problem is supervised, multivariate time-series regression, many input rows to one scalar. It is not classification and it does not output a probability or confidence interval.</Text>
+      <Text>The pipeline is: text rows → group by engine → sort cycles → select sensors → fit/apply scaling → build labeled windows → train Transformer → choose best validation checkpoint → export ONNX → serve CPU predictions using FastAPI.</Text>
+      <Table
+        headers={["Layer", "Technology", "Role"]}
+        rows={[
+          ["Application and training code", "Python", "Parsing, preprocessing, model, training loop, API, CLI, tests"],
+          ["Neural network", "PyTorch", "Transformer layers, gradient training, checkpoint"],
+          ["Numerical work", "NumPy", "Arrays, feature scaling, windows, metrics, seeded synthetic data"],
+          ["Export and inference", "ONNX / ONNX Runtime", "Portable graph export; CPU predictions"],
+          ["HTTP service", "FastAPI, Pydantic, Uvicorn", "JSON API, request validation, local HTTP server"],
+          ["Project metadata", "TOML, JSON", "Package/dependency configuration and saved scaler/model metadata"],
+          ["Terminal", "zsh/Bash commands", "Create environment, run commands, call the API with curl"]
+        ]}
+      />
+
+      <H2>2. Model results and measured resource use</H2>
+      <Grid columns={3} gap={12}>
+        <Stat value="336.27" label="best validation MSE · cycles²" />
+        <Stat value="18.52" label="NASA FD001 test RMSE · cycles" />
+        <Stat value="14.14" label="NASA FD001 test MAE · cycles" />
+      </Grid>
+      <Table
+        headers={["Measurement", "Observed here", "What it means"]}
+        rows={[
+          ["Official test set", "100 engines", "Evaluation against NASA's supplied FD001 RUL labels"],
+          ["Single prediction", "0.66 s wall time", "One cold CLI call, includes Python process startup and model load"],
+          ["Single prediction process peak", "60.2 MiB RSS", "Observed process maximum resident set for the ONNX CLI call"],
+          ["ONNX file", "2.4 MB", "Portable CPU inference artifact"],
+          ["PyTorch checkpoint", "2.3 MB", "Weights and training metadata"],
+          ["One-epoch training benchmark", "8.92 s; 793.9 MiB peak RSS", "FD001 CPU run including file prep and ONNX export"],
+          ["Full 30-epoch run", "A few minutes on CPU", "Exact wall time was not recorded; this Mac reported MPS unavailable"]
+        ]}
+      />
+      <Text size="small" tone="tertiary">The one-epoch benchmark is not an exact estimate of 30 epochs: data preparation and export happen once, and each epoch's work can vary. The 0.66 s CLI number includes process startup; an already-running API avoids that startup cost. API network latency was not separately benchmarked.</Text>
+
+      <H2>3. C-MAPSS columns and chosen features</H2>
+      <Text>Each raw line has 26 space-separated numeric fields and no header: engine ID, cycle, three operating settings, then 21 sensors. The local synthetic generator writes the same layout. Feature selection uses the file's zero-based columns 6, 7, 8, and 11–22, corresponding to sensor names 2, 3, 4, and 7–18.</Text>
+      <Table
+        headers={["File position", "Column name", "Used as model feature?"]}
+        rows={[
+          ["0", "unit / engine_id", "No; groups trajectories"],
+          ["1", "cycle", "No; sorts and derives labels"],
+          ["2", "op_setting_1", "No"],
+          ["3", "op_setting_2", "No"],
+          ["4", "op_setting_3", "No"],
+          ["5", "sensor_1", "No"],
+          ["6", "sensor_2", "Yes · feature 1"],
+          ["7", "sensor_3", "Yes · feature 2"],
+          ["8", "sensor_4", "Yes · feature 3"],
+          ["9", "sensor_5", "No"],
+          ["10", "sensor_6", "No"],
+          ["11", "sensor_7", "Yes · feature 4"],
+          ["12", "sensor_8", "Yes · feature 5"],
+          ["13", "sensor_9", "Yes · feature 6"],
+          ["14", "sensor_10", "Yes · feature 7"],
+          ["15", "sensor_11", "Yes · feature 8"],
+          ["16", "sensor_12", "Yes · feature 9"],
+          ["17", "sensor_13", "Yes · feature 10"],
+          ["18", "sensor_14", "Yes · feature 11"],
+          ["19", "sensor_15", "Yes · feature 12"],
+          ["20", "sensor_16", "Yes · feature 13"],
+          ["21", "sensor_17", "Yes · feature 14"],
+          ["22", "sensor_18", "Yes · feature 15"],
+          ["23", "sensor_19", "No"],
+          ["24", "sensor_20", "No"],
+          ["25", "sensor_21", "No"]
+        ]}
+      />
+      <Callout tone="info" title="Important input contract">
+        In each 30-row window, row order is oldest to newest. Within every row, the 15 numbers must use sensor order 2, 3, 4, 7, 8, …, 18. The API applies the saved scaler, so send raw readings in the original sensor units, not values already standardized.
+      </Callout>
+
+      <H2>4. What the synthetic data contains</H2>
+      <Text>rul-synthetic creates simulated data for software smoke tests, not NASA data and not a realistic physical engine simulator. Default settings produce 30 engines, each 70–110 cycles; the run used 24 engines and 65–85 cycles. A fixed NumPy seed makes the same generated file reproducible.</Text>
+      <Table
+        headers={["Synthetic field", "Example construction", "Why it exists"]}
+        rows={[
+          ["engine_id", "1, 2, 3, …", "Separate trajectories so split/window logic can be checked"],
+          ["cycle", "1 through randomly chosen lifetime", "Sequence order and simple known end-of-life label"],
+          ["op_setting_1", "0.7 + small Gaussian noise", "Fills the three C-MAPSS setting columns"],
+          ["op_setting_2", "0.3 + small Gaussian noise", "Fills the three C-MAPSS setting columns"],
+          ["op_setting_3", "100 + small Gaussian noise", "Fills the three C-MAPSS setting columns"],
+          ["sensor_1–21", "20 + 2×sensor_index + engine offset + drift + noise", "Creates distinguishable sensor scales and gradual patterns"],
+          ["engine offset", "Normal(0, 0.35)", "Makes each synthetic engine slightly different"],
+          ["sensor noise", "Normal(0, 0.08)", "Adds small random variation"],
+          ["drifting channels", "Some channels rise gradually with cycle/lifetime", "Creates a learnable trend for a pipeline demonstration"],
+          ["sample-window.json", "First 30 selected rows of engine 1", "Convenient 30×15 prediction input"]
+        ]}
+      />
+      <Text>Although synthetic rows have target RUL by construction (final cycle minus current cycle), the short synthetic smoke run is not evidence of useful real-world accuracy. Do not compare a NASA-trained model on arbitrary synthetic sensor scales and call that a meaningful accuracy test.</Text>
+
+      <H2>5. Neural network and regression basics</H2>
+      <Stack gap={8}>
+        <Text><strong>Regression</strong> predicts a number on a continuous scale. This model returns cycles remaining, unlike classification, which might return labels such as healthy/failing.</Text>
+        <Text><strong>Many-to-one time-series mapping</strong> means 30 sequential observations go in and one RUL number comes out. The model receives 450 values per example (30 × 15), before its internal embeddings.</Text>
+        <Text><strong>Projection and position</strong> map 15 input values to 128 learned coordinates and add a learned vector for each of 30 time positions.</Text>
+        <Text><strong>Self-attention</strong> lets a position compare itself with other positions. Four heads learn different comparison patterns in parallel; three encoder layers repeat attention plus feed-forward processing.</Text>
+        <Text><strong>Pooling and head</strong> average the encoded time positions, apply LayerNorm, and use a linear layer to produce one scalar.</Text>
+        <Text><strong>MSE</strong> is the average of (prediction − truth)². The optimizer uses gradients from backpropagation to adjust weights. AdamW updates the weights; gradient clipping limits unusually large updates; dropout helps regularize training.</Text>
+        <Text><strong>Validation</strong> uses unseen engines to decide which epoch to keep. <strong>Test</strong> metrics use the separately provided NASA test trajectories and labels. MAE is the average absolute error in cycles; RMSE gives extra weight to large misses. A scalar prediction does not include uncertainty.</Text>
+      </Stack>
+
+      <H2>6. Terminal commands</H2>
+      <Table
+        headers={["Goal", "Command from the project folder"]}
+        rows={[
+          ["Create environment (first setup only)", "python3 -m venv .venv"],
+          ["Enter project and activate environment", "cd \"$HOME/.codex/.chatgpt-projects/g-p-6afb58fcc5ac8191818f5368c87f1ea3\" && source .venv/bin/activate"],
+          ["Install training and serving libraries (first setup only)", "python -m pip install -e \".[train,serve,dev]\""],
+          ["Run preprocessing tests", "python -m unittest discover -s tests -v"],
+          ["Generate synthetic rows", "rul-synthetic --engines 24 --min-cycles 65 --max-cycles 85"],
+          ["Train a short synthetic smoke model", "rul-train --data data/synthetic/train_FD001.txt --output-dir models/synthetic --epochs 2"],
+          ["Predict one JSON window", "rul-predict examples/sample-window.json --model models/best_model.onnx"],
+          ["Check one window with known RUL", "rul-check-window examples/my-window.json --true-rul 42 --model models/best_model.onnx"],
+          ["Evaluate NASA test fleet", "rul-evaluate --model models/best_model.onnx --test data/raw/test_FD001.txt --rul data/raw/RUL_FD001.txt"],
+          ["Start API", "rul-serve --host 127.0.0.1 --port 8000"],
+          ["Health check in another Terminal", "curl http://127.0.0.1:8000/health"],
+          ["POST the sample window", "curl -H 'Content-Type: application/json' --data-binary @examples/sample-window.json http://127.0.0.1:8000/predict"]
+        ]}
+      />
+      <Text>To enter your own readings, copy examples/sample-window.json, replace only the numbers, keep exactly 30 rows and 15 values per row, save as examples/my-window.json, then use curl or rul-predict. For an error score, pass an independently known RUL to rul-check-window. Keep the API's Terminal window open; Control+C stops the server.</Text>
+
+      <H2>7. Main files explained by line</H2>
+      <Text tone="secondary">Expand a file to read the line-by-line map. Line references correspond to the files in the workspace at the time this guide was written.</Text>
+      <Stack gap={4}>{files.map((item) => <FileNotes key={item.title} item={item} />)}</Stack>
+
+      <H2>8. Errors you may encounter</H2>
+      <Table
+        headers={["Error / symptom", "Likely cause", "Resolution"]}
+        rows={[
+          ["zsh: command not found: rul-predict", "Terminal is in ~ or the wrong virtual environment", "cd to the project root, then source .venv/bin/activate; if needed pip install -e . --no-build-isolation"],
+          ["C-MAPSS data file not found", "Wrong working directory or dataset not extracted", "Use data/raw/train_FD001.txt from the project root"],
+          ["Expected 26 columns", "Wrong file type, CSV delimiter, or malformed row", "Use NASA C-MAPSS whitespace text rows"],
+          ["Invalid numeric row / non-finite value", "Text, NaN, or infinity in telemetry", "Clean the source row and preserve numeric sensor values"],
+          ["duplicate or invalid cycle values", "Repeated or non-increasing engine cycle numbers", "Resolve duplicates; each engine must have one strictly increasing cycle sequence"],
+          ["Expected 15 features / shape (30, 15)", "Wrong number/order of rows or features", "Send 30 chronological rows and 15 selected sensor values per row"],
+          ["422 Unprocessable Content", "JSON is malformed, wrong shape, or includes non-finite values", "Validate JSON and the 30×15 matrix before POST"],
+          ["503 Model is not loaded / startup fails", "Model path wrong or ONNX file absent", "Check models/best_model.onnx and restart the API from project root"],
+          ["Training dependencies missing", "PyTorch/ONNX not installed in this environment", "Activate project .venv and install the train extra"],
+          ["Inference requires ONNX Runtime", "onnxruntime absent in active venv", "Install the serve extra in project .venv"],
+          ["Good training loss, weak test score", "Overfit, small dataset, split shift, feature mismatch, or synthetic-to-real domain shift", "Check engine-level split, feature order, more representative data, and errors by engine"],
+          ["Prediction looks plausible but is wrong", "Model always returns a number even outside its training domain", "Track input ranges; reject out-of-domain cases and request human review"]
+        ]}
+      />
+
+      <H2>9. What changed versus the original overview</H2>
+      <Text>The initial workspace had the project overview and no source implementation, dataset, model, or test suite. This is therefore a working scaffold built from the stated design, not a measured speedup against an existing codebase.</Text>
+      <Table
+        headers={["Implementation decision", "Benefit"]}
+        rows={[
+          ["Split engines before scaler/window creation", "Prevents the same engine's adjacent windows crossing train and validation"],
+          ["Fit scaler on training engines only", "Prevents validation measurements influencing training preprocessing"],
+          ["Use float32 for windows/model inputs", "Keeps tensor storage compact and matches neural-network inference"],
+          ["Batch at 256; zero worker subprocesses on Mac", "Batches accelerator work while avoiding macOS worker overhead"],
+          ["zero_grad(set_to_none=True)", "Avoids writing zeros into every gradient buffer before each update"],
+          ["inference_mode() in validation", "Avoids autograd bookkeeping when weights are not being updated"],
+          ["Clip gradient norm at 1", "Reduces risk of unstable very large updates"],
+          ["Keep only best validation weights", "Avoids exporting a worse late-epoch checkpoint"],
+          ["Export ONNX with dynamic batch dimension", "Lets CPU inference reuse one exported graph across batch sizes"],
+          ["Check shape and finite values at API boundary", "Returns a clear 422 instead of a lower-level runtime failure"]
+        ]}
+      />
+
+      <H2>10. How to expand beyond turbofan engines</H2>
+      <Callout tone="warning" title="Do not deploy one turbofan model across every product">
+        Cars, motorcycles, phones, laptops, and toasters differ in physical failure mechanisms, telemetry, service practices, lifetimes, and what “remaining life” means. A model trained on NASA turbofan sensors has no learned evidence about those devices. First build a reusable data platform and validate a separate model for each well-defined equipment family.
+      </Callout>
+      <Table
+        headers={["Phase", "Work", "Exit condition"]}
+        rows={[
+          ["1 · Pick one useful pilot", "Choose one device family with accessible telemetry and service/failure records, such as one vehicle component or one appliance fleet. Define the target (time/cycles to a specific failure).", "Named asset, failure event, prediction horizon, owner, and decision user"],
+          ["2 · Build a data contract", "Store asset type/model/serial, timestamps and units, operating context, firmware, sensor IDs, missingness, usage, service events, replaced components, failure mode, repair, and outcome.", "Every observation maps to an asset and a consistent schema; quality checks pass"],
+          ["3 · Create defensible labels", "Use confirmed failure timestamps/usage to label RUL. Mark still-operating assets as censored rather than pretending they failed at the last record. Record repairs that reset or change component life.", "Train/validation/test labels reflect the real intended use"],
+          ["4 · Establish simple baselines", "Compare remaining-life regression against age/usage baselines, gradient-boosted trees on summary features, and survival methods when labels are censored.", "Transformer beats a simple baseline on a time/device-held-out test"],
+          ["5 · Validate by asset and time", "Split by device identity and later time period. Measure MAE/RMSE, error by device subgroup, calibration/uncertainty, false alarms, missed failures, and lead time.", "Independent evaluation matches how the deployed system will be used"],
+          ["6 · Deploy one family at a time", "Version the schema, preprocessing, model, and thresholds. Serve a family-specific endpoint/model; monitor drift, latency, missing data, errors, interventions, and outcomes.", "Can roll back, detect out-of-domain data, and route uncertain cases to a person"],
+          ["7 · Expand carefully", "Add another family only after data access, labels, baseline, evaluation, and deployment controls are ready. Later explore a shared model with device-family embeddings plus separate calibrated heads.", "Evidence shows transfer helps; each family retains independent validation"]
+        ]}
+      />
+      <Text>Service history matters as much as sensor data. Records should distinguish failure, routine maintenance, replacement, software update, and “still working at last observation.” Predicting time-to-failure from only surviving devices creates censoring bias.</Text>
+      <Text>For fleet-scale ingestion, separate raw immutable records from cleaned features and labels. Track schema/model versions, asset identity, units, timestamp timezone, firmware, and provenance. Keep prediction logging and later outcomes so every deployed estimate can eventually be scored.</Text>
+      <Text>As a reference, ISO 13374 describes an interoperable condition-monitoring data-processing architecture; ISO 14224 standardizes reliability and maintenance data within petroleum, petrochemical, and natural-gas industries, so it is useful as a reference but is not a universal consumer-device schema. NIST's AI RMF recommends representative evaluation, documenting generalization limits, ongoing monitoring, and risk-aware human intervention.</Text>
+
+      <H2>11. Gaps and next priorities</H2>
+      <Stack gap={6}>
+        <Text>1. Select one non-turbofan pilot family and secure permissioned service/telemetry records.</Text>
+        <Text>2. Define exactly what life is predicted: whole device, battery, engine, motor, or a replaceable component.</Text>
+        <Text>3. Add uncertainty intervals and out-of-domain detection before maintenance decisions depend on a point estimate.</Text>
+        <Text>4. Add integration tests for training → ONNX parity → API request and automate repeatable evaluation.</Text>
+        <Text>5. Add experiment tracking, dataset versioning, model registry, drift monitoring, and a rollback path as the system grows.</Text>
+        <Text>6. For vehicles or safety-relevant devices, keep predictions advisory until extensive field validation and relevant product/safety reviews are complete.</Text>
+      </Stack>
+
+      <Divider />
+      <H2>12. Key sources and project files</H2>
+      <Text>NASA's C-MAPSS source is the NASA Prognostics Center of Excellence repository. [NASA dataset repository](https://www.nasa.gov/intelligent-systems-division/discovery-and-systems-health/pcoe/pcoe-data-set-repository/)</Text>
+      <Text>Standards context: [ISO 13374-2](https://www.iso.org/standard/36645.html) describes a reference condition-monitoring information/processing model; [ISO 14224](https://www.iso.org/standard/64076.html) covers reliability/maintenance data in its named process industries; [NIST AI RMF](https://airc.nist.gov/airmf-resources/airmf/3-sec-characteristics/) discusses representative testing, generalization limits, monitoring, and human intervention.</Text>
+      <Text>Project guide: README.md. Code entry points: src/rul/data.py, model.py, training.py, inference.py, api.py, cli.py, synthetic.py, evaluation.py. Tests: tests/test_data.py.</Text>
+    </Stack>
+  );
+}
