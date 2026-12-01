@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RUL Predictive Maintenance — Browser Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a30;
+      --panel-2: #18223f;
+      --text: #e6ecff;
+      --muted: #8fa1d0;
+      --border: #26355e;
+      --accent: #4ea8de;
+      --good: #22c55e;
+      --warn: #eab308;
+      --crit: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.3px;
+    }
+
+    header .meta {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    .dot.ok { background: var(--good); }
+    .dot.err { background: var(--crit); }
+
+    main {
+      max-width: 1280px;
+      margin: 20px auto;
+      padding: 0 20px 40px;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 15px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .controls label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 12px 0 6px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    textarea {
+      width: 100%;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    textarea {
+      min-height: 150px;
+      resize: vertical;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #071120;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-weight: 600;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button:hover { opacity: 0.92; }
+
+    .rul-box {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .rul-value {
+      font-size: 32px;
+      font-weight: 700;
+      margin: 4px 0;
+    }
+
+    .status-crit { color: var(--crit); }
+    .status-warn { color: var(--warn); }
+    .status-good { color: var(--good); }
+
+    .kv {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 4px 0;
+      color: var(--muted);
+    }
+
+    .kv strong { color: var(--text); }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 10px;
+      max-height: 620px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    th, td {
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--panel-2);
+      color: var(--accent);
+      position: sticky;
+      top: 0;
+    }
+
+    td:first-child, th:first-child {
+      text-align: left;
+      color: var(--muted);
+    }
+
+    .err-msg {
+      margin-top: 10px;
+      color: #fca5a5;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>RUL Predictive Maintenance — Local Browser UI</h1>
+      <div class="meta">30-cycle × 15-sensor window (s2–s4, s7–s18) via FastAPI</div>
+    </div>
+    <div class="badge" id="healthBadge">
+      <span class="dot" id="healthDot"></span>
+      <span id="healthText">Checking API...</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card controls">
+      <h2>Prediction Controls</h2>
+
+      <label for="apiUrl">FastAPI Base URL (or /api proxy)</label>
+      <input id="apiUrl" type="text" value="http://127.0.0.1:8000" />
+
+      <div class="row">
+        <div>
+          <label for="trueRul">Optional True RUL (cycles)</label>
+          <input id="trueRul" type="number" step="any" placeholder="e.g. 42" />
+        </div>
+        <div>
+          <label for="fileInput">Load JSON Window File</label>
+          <input id="fileInput" type="file" accept=".json,application/json" style="font-size:12px; padding:6px;" />
+        </div>
+      </div>
+
+      <label for="payloadBox">Request JSON ({"sensor_data": 30×15})</label>
+      <textarea id="payloadBox" spellcheck="false"></textarea>
+
+      <div class="btn-group">
+        <button id="predictBtn" type="button">Run Prediction</button>
+        <button id="healthBtn" type="button" class="secondary">Check /health</button>
+        <button id="sampleBtn" type="button" class="secondary">Load Sample Window</button>
+        <button id="downloadBtn" type="button" class="secondary">Download Synthetic JSON</button>
+      </div>
+
+      <div class="rul-box">
+        <div class="kv"><span>Status</span><strong id="rulStatus">—</strong></div>
+        <div class="rul-value" id="rulValue">— cycles</div>
+        <div class="kv"><span>Latency</span><strong id="latencyVal">—</strong></div>
+        <div class="kv"><span>Absolute Error</span><strong id="absErrVal">—</strong></div>
+        <div id="errorBox" class="err-msg"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Sensor Window Preview (30 × 15)</h2>
+      <div class="meta">Showing all 30 cycles across the 15 configured sensor channels.</div>
+      <div class="table-wrap">
+        <table id="sensorTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const CHANNELS = [
+      "s2", "s3", "s4",
+      "s7", "s8", "s9", "s10", "s11", "s12",
+      "s13", "s14", "s15", "s16", "s17", "s18"
+    ];
+
+    const apiUrlEl = document.getElementById("apiUrl");
+    const trueRulEl = document.getElementById("trueRul");
+    const fileInputEl = document.getElementById("fileInput");
+    const payloadBoxEl = document.getElementById("payloadBox");
+    const predictBtn = document.getElementById("predictBtn");
+    const healthBtn = document.getElementById("healthBtn");
+    const sampleBtn = document.getElementById("sampleBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    const healthDot = document.getElementById("healthDot");
+    const healthText = document.getElementById("healthText");
+    const rulStatusEl = document.getElementById("rulStatus");
+    const rulValueEl = document.getElementById("rulValue");
+    const latencyValEl = document.getElementById("latencyVal");
+    const absErrValEl = document.getElementById("absErrVal");
+    const errorBoxEl = document.getElementById("errorBox");
+    const tableHead = document.querySelector("#sensorTable thead");
+    const tableBody = document.querySelector("#sensorTable tbody");
+
+    function makeSyntheticSample(degradation = 0.5, offset = 0) {
+      const rows = [];
+      for (let c = 0; c < 30; c++) {
+        const t = c / 29;
+        const d = t * degradation;
+        rows.push([
+          Number((642.0 + t * 1.2 + d * 1.5 + 0.03 * ((c + offset) % 3 - 1)).toFixed(2)),
+          Number((1588.0 + t * 8.0 + d * 10.0 + 0.2 * ((c * 2 + offset) % 3 - 1)).toFixed(2)),
+          Number((1405.0 + t * 12.0 + d * 16.0 + 0.3 * ((c + offset) % 3 - 1)).toFixed(2)),
+          Number((554.0 - t * 1.4 - d * 1.8).toFixed(2)),
+          Number((2388.0 + t * 0.10 + d * 0.08).toFixed(2)),
+          Number((9050.0 + t * 35.0 + d * 55.0).toFixed(2)),
+          1.30,
+          Number((47.3 + t * 0.7 + d * 0.9).toFixed(2)),
+          Number((522.0 - t * 1.6 - d * 2.2).toFixed(2)),
+          Number((2388.0 + t * 0.08 + d * 0.06).toFixed(2)),
+          Number((8135.0 + t * 25.0 + d * 40.0).toFixed(2)),
+          Number((8.41 + t * 0.07 + d * 0.10).toFixed(2)),
+          0.03,
+          Number((392.0 + t * 3.5 + d * 5.0).toFixed(2)),
+          2388.0
+        ]);
+      }
+      return { sensor_data: rows };
+    }
+
+    function renderTable(matrix) {
+      tableHead.innerHTML = "<tr><th>Cycle</th>" + CHANNELS.map(c => `<th>${c}</th>`).join("") + "</tr>";
+      if (!Array.isArray(matrix) || matrix.length === 0) {
+        tableBody.innerHTML = `<tr><td colspan="${CHANNELS.length + 1}">No valid 30×15 matrix to display.</td></tr>`;
+        return;
+      }
+      tableBody.innerHTML = matrix.map((row, idx) => {
+        const cells = Array.isArray(row)
+          ? row.map(v => `<td>${typeof v === "number" ? v.toFixed(2) : v}</td>`).join("")
+          : `<td colspan="${CHANNELS.length}">Invalid row</td>`;
+        return `<tr><td>${idx + 1}</td>${cells}</tr>`;
+      }).join("");
+    }
+
+    function extractMatrix(parsed) {
+      if (parsed && Array.isArray(parsed.sensor_data)) return parsed.sensor_data;
+      if (Array.isArray(parsed)) return parsed;
+      return null;
+    }
+
+    function setError(msg) {
+      errorBoxEl.textContent = msg || "";
+    }
+
+    async function fetchWithProxyFallback(endpoint, options = {}) {
+      const base = apiUrlEl.value.trim().replace(/\/+$/, "");
+      try {
+        const res = await fetch(`${base}${endpoint}`, options);
+        return { res, source: `${base}${endpoint}` };
+      } catch (directErr) {
+        const proxyPath = endpoint === "/health" ? "/api/health" : "/api/predict";
+        try {
+          const res = await fetch(proxyPath, options);
+          return { res, source: `${proxyPath} (proxy)` };
+        } catch (proxyErr) {
+          throw new Error(`Direct (${base}${endpoint}): ${directErr.message}; Proxy (${proxyPath}): ${proxyErr.message}`);
+        }
+      }
+    }
+
+    async function checkHealth() {
+      setError("");
+      const t0 = performance.now();
+      try {
+        const { res } = await fetchWithProxyFallback("/health");
+        const ms = (performance.now() - t0).toFixed(1);
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          healthDot.className = "dot ok";
+          healthText.textContent = `API Online (${ms} ms)`;
+        } else {
+          healthDot.className = "dot err";
+          healthText.textContent = `API HTTP ${res.status} (${ms} ms)`;
+          setError(JSON.stringify(data, null, 2));
+        }
+      } catch (err) {
+        const ms = (performance.now() - t0).toFixed(1);
+        healthDot.className = "dot err";
+        healthText.textContent = `API Offline (${ms} ms)`;
+        setError(`Could not reach FastAPI /health: ${err.message}`);
+      }
+    }
+
+    async function runPrediction() {
+      setError("");
+      let parsed;
+      try {
+        parsed = JSON.parse(payloadBoxEl.value);
+      } catch (err) {
+        setError(`Invalid JSON in payload editor: ${err.message}`);
+        return;
+      }
+
+      const matrix = extractMatrix(parsed);
+      if (matrix) renderTable(matrix);
+
+      const body = Array.isArray(parsed) ? { sensor_data: parsed } : parsed;
+      const t0 = performance.now();
+
+      try {
+        const { res } = await fetchWithProxyFallback("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        const ms = (performance.now() - t0).toFixed(1);
+        const data = await res.json().catch(() => ({}));
+        latencyValEl.textContent = `${ms} ms`;
+
+        if (!res.ok) {
+          setError(`HTTP ${res.status}: ${JSON.stringify(data, null, 2)}`);
+          return;
+        }
+
+        const rul = data.rul ?? data.predicted_rul ?? data.prediction ?? data.rul_prediction;
+        if (typeof rul !== "number") {
+          setError(`Unexpected response format: ${JSON.stringify(data, null, 2)}`);
+          return;
+        }
+
+        rulValueEl.textContent = `${rul.toFixed(2)} cycles`;
+        rulStatusEl.className = "";
+        if (rul <= 25) {
+          rulStatusEl.textContent = "CRITICAL — INSPECT SOON";
+          rulStatusEl.className = "status-crit";
+        } else if (rul <= 60) {
+          rulStatusEl.textContent = "MODERATE — MONITOR";
+          rulStatusEl.className = "status-warn";
+        } else {
+          rulStatusEl.textContent = "NOMINAL — HEALTHY";
+          rulStatusEl.className = "status-good";
+        }
+
+        const trueRulRaw = trueRulEl.value.trim();
+        if (trueRulRaw !== "" && !Number.isNaN(Number(trueRulRaw))) {
+          const tr = Number(trueRulRaw);
+          const errAbs = Math.abs(rul - tr);
+          const pct = tr !== 0 ? ` (${((errAbs / Math.abs(tr)) * 100).toFixed(1)}%)` : "";
+          absErrValEl.textContent = `${errAbs.toFixed(2)} cycles${pct}`;
+        } else {
+          absErrValEl.textContent = "—";
+        }
+      } catch (err) {
+        const ms = (performance.now() - t0).toFixed(1);
+        latencyValEl.textContent = `${ms} ms`;
+        setError(`Prediction request failed: ${err.message}`);
+      }
+    }
+
+    fileInputEl.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        payloadBoxEl.value = String(reader.result || "");
+        try {
+          const m = extractMatrix(JSON.parse(payloadBoxEl.value));
+          if (m) renderTable(m);
+        } catch (err) {
+          setError(`Selected file is not valid JSON: ${err.message}`);
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    sampleBtn.addEventListener("click", () => {
+      const sample = makeSyntheticSample(0.6, Math.floor(Math.random() * 10));
+      payloadBoxEl.value = JSON.stringify(sample, null, 2);
+      renderTable(sample.sensor_data);
+      setError("");
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      const sample = makeSyntheticSample(0.85, Math.floor(Math.random() * 50));
+      const blob = new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "synthetic-window-30x15.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    healthBtn.addEventListener("click", checkHealth);
+    predictBtn.addEventListener("click", runPrediction);
+
+    // Initialize with sample window and check API health
+    const initialSample = makeSyntheticSample(0.5, 0);
+    payloadBoxEl.value = JSON.stringify(initialSample, null, 2);
+    renderTable(initialSample.sensor_data);
+    checkHealth();
+  </script>
+</body>
+</html>
